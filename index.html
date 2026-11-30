@@ -1,0 +1,1058 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GnuPG Шифратор</title>
+  <style>
+    :root {
+      --bg: #181c23;
+      --surface: #202630;
+      --surface-alt: #262d39;
+      --input-bg: #191e26;
+      --text: #eef2f7;
+      --text-muted: #8d99ab;
+      --accent: #007aff;
+      --accent-contrast: #ffffff;
+      --danger: #ef4444;
+      --success: #7bd88f;
+      --success-text: #112617;
+      --border-subtle: rgba(255, 255, 255, 0.05);
+      --shadow-light: rgba(255, 255, 255, 0.055);
+      --shadow-dark: rgba(0, 0, 0, 0.58);
+      --radius: 12px;
+      --shadow-depth: 5px;
+      --shadow-blur: 12px;
+      --font-family: 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif;
+      --font-size: 16px;
+      --letter-spacing: 0.5px;
+      --text-transform: uppercase;
+      --text-shadow: none;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-family);
+    }
+
+    body {
+      padding: 14px 12px 24px;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+    }
+
+    .gpg-shell {
+      width: min(100%, 860px);
+      background: var(--surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: calc(var(--radius) * 1.45);
+      box-shadow:
+        calc(var(--shadow-depth) * -1) calc(var(--shadow-depth) * -1) var(--shadow-blur) var(--shadow-light),
+        var(--shadow-depth) var(--shadow-depth) var(--shadow-blur) var(--shadow-dark);
+      overflow: hidden;
+    }
+
+    .gpg-head {
+      padding: 14px 18px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .gpg-title {
+      margin: 0;
+      font-size: clamp(15px, calc(var(--font-size) * 1.0), 22px);
+      font-weight: 700;
+      letter-spacing: var(--letter-spacing);
+      text-transform: var(--text-transform);
+      text-shadow: var(--text-shadow);
+    }
+
+    .gpg-head-actions { display: flex; align-items: center; gap: 8px; }
+
+    .gpg-icon-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border-subtle);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      position: relative;
+      padding: 0;
+      box-shadow:
+        calc(var(--shadow-depth) * -0.7) calc(var(--shadow-depth) * -0.7) calc(var(--shadow-blur) * 0.8) var(--shadow-light),
+        calc(var(--shadow-depth) * 0.8) calc(var(--shadow-depth) * 0.8) calc(var(--shadow-blur) * 0.8) var(--shadow-dark);
+    }
+
+    .gpg-icon-btn svg { width: 17px; height: 17px; display: block; }
+
+    .gpg-lock-dot {
+      position: absolute;
+      top: 5px;
+      right: 5px;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--success);
+      box-shadow: 0 0 6px var(--success);
+    }
+
+    .gpg-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      border-bottom: 1px solid var(--border-subtle);
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    .gpg-tab-btn {
+      background: transparent;
+      border: none;
+      border-radius: 0;
+      box-shadow: none;
+      color: var(--text-muted);
+      font-family: var(--font-family);
+      font-size: clamp(12px, calc(var(--font-size) * 0.78), 16px);
+      font-weight: 700;
+      letter-spacing: var(--letter-spacing);
+      text-transform: var(--text-transform);
+      padding: 12px 8px;
+      cursor: pointer;
+      position: relative;
+      transition: color 0.2s ease, background-color 0.2s ease;
+    }
+
+    .gpg-tab-btn.active {
+      color: var(--text);
+      background: color-mix(in srgb, var(--surface-alt) 60%, transparent);
+    }
+
+    .gpg-tab-btn.active::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 2.5px;
+      background: var(--accent);
+    }
+
+    .gpg-body { padding: 18px; }
+    .gpg-panel { display: none; }
+    .gpg-panel.active { display: block; }
+
+    .gpg-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+
+    .gpg-field { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+
+    .gpg-field label {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.7px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .gpg-inset {
+      width: 100%;
+      background: var(--input-bg);
+      color: var(--text);
+      border: 1px solid var(--border-subtle);
+      border-radius: calc(var(--radius) * 0.85);
+      padding: 10px 12px;
+      font-family: var(--font-family);
+      font-size: 14px;
+      box-shadow:
+        inset 3px 3px 7px var(--shadow-dark),
+        inset -2px -2px 6px var(--shadow-light);
+      outline: none;
+    }
+
+    .gpg-inset:focus { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+
+    input[type="file"].gpg-inset { padding: 8px 10px; font-size: 13px; cursor: pointer; }
+    input[type="file"].gpg-inset::file-selector-button {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border-subtle);
+      border-radius: calc(var(--radius) * 0.6);
+      padding: 6px 10px;
+      margin-right: 10px;
+      font-family: var(--font-family);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .gpg-row-inline { display: flex; gap: 8px; align-items: stretch; }
+    .gpg-row-inline .gpg-inset { flex: 1; min-width: 0; }
+
+    .gpg-btn-neu {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border-subtle);
+      border-radius: calc(var(--radius) * 0.85);
+      padding: 10px 14px;
+      font-family: var(--font-family);
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: var(--letter-spacing);
+      text-transform: var(--text-transform);
+      cursor: pointer;
+      white-space: nowrap;
+      box-shadow:
+        calc(var(--shadow-depth) * -0.7) calc(var(--shadow-depth) * -0.7) calc(var(--shadow-blur) * 0.8) var(--shadow-light),
+        calc(var(--shadow-depth) * 0.8) calc(var(--shadow-depth) * 0.8) calc(var(--shadow-blur) * 0.8) var(--shadow-dark);
+      transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.2s ease;
+    }
+
+    .gpg-btn-neu:hover { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+    .gpg-btn-neu:active {
+      transform: scale(0.98);
+      box-shadow: inset 3px 3px 6px var(--shadow-dark), inset -2px -2px 5px var(--shadow-light);
+    }
+
+    .gpg-btn-primary {
+      width: 100%;
+      background: var(--accent);
+      color: var(--accent-contrast);
+      border: none;
+      border-radius: var(--radius);
+      padding: 13px 18px;
+      font-family: var(--font-family);
+      font-size: clamp(13px, calc(var(--font-size) * 0.82), 17px);
+      font-weight: 700;
+      letter-spacing: var(--letter-spacing);
+      text-transform: var(--text-transform);
+      cursor: pointer;
+      box-shadow:
+        calc(var(--shadow-depth) * -0.5) calc(var(--shadow-depth) * -0.5) calc(var(--shadow-blur) * 0.7) var(--shadow-light),
+        calc(var(--shadow-depth) * 0.85) calc(var(--shadow-depth) * 0.85) calc(var(--shadow-blur) * 0.9) var(--shadow-dark);
+      transition: filter 0.15s ease, transform 0.14s ease;
+    }
+
+    .gpg-btn-primary:hover { filter: brightness(1.08); }
+    .gpg-btn-primary:active { transform: scale(0.985); }
+
+    .gpg-dec-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+    .gpg-btn-ok {
+      width: 100%;
+      background: var(--success);
+      color: var(--success-text);
+      border: none;
+      border-radius: calc(var(--radius) * 0.85);
+      padding: 12px 16px;
+      font-family: var(--font-family);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+      cursor: pointer;
+    }
+
+    .gpg-btn-danger { color: var(--danger); padding: 6px 10px; font-size: 12px; }
+
+    .gpg-check-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+      user-select: none;
+      font-size: 13px;
+      font-weight: 600;
+      margin: 4px 0 18px;
+      color: var(--text);
+    }
+
+    .gpg-check {
+      width: 21px;
+      height: 21px;
+      border-radius: 6px;
+      appearance: none;
+      -webkit-appearance: none;
+      background: var(--input-bg);
+      border: 1.5px solid color-mix(in srgb, var(--text-muted) 45%, transparent);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      position: relative;
+    }
+
+    .gpg-check:checked { background: var(--accent); border-color: var(--accent); }
+    .gpg-check:checked::after {
+      content: '';
+      width: 5px;
+      height: 10px;
+      border: solid #fff;
+      border-width: 0 2.2px 2.2px 0;
+      transform: rotate(45deg) translate(-1px, -1px);
+    }
+
+    .gpg-status {
+      margin-top: 16px;
+      padding: 12px 14px;
+      border-radius: calc(var(--radius) * 0.9);
+      font-size: 13px;
+      line-height: 1.5;
+      display: none;
+      word-break: break-word;
+    }
+
+    .gpg-status.ok {
+      display: block;
+      background: color-mix(in srgb, var(--success) 14%, var(--input-bg));
+      border: 1px solid color-mix(in srgb, var(--success) 45%, transparent);
+      color: var(--text);
+    }
+
+    .gpg-status.err {
+      display: block;
+      background: color-mix(in srgb, var(--danger) 14%, var(--input-bg));
+      border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent);
+      color: var(--text);
+    }
+
+    .gpg-status a { color: var(--accent); font-weight: 700; }
+    .gpg-dl-actions { display: inline-flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+
+    .gpg-section-title {
+      margin: 0 0 10px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.7px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .gpg-table-wrap {
+      overflow-x: auto;
+      border-radius: calc(var(--radius) * 0.9);
+      background: var(--input-bg);
+      border: 1px solid var(--border-subtle);
+      box-shadow:
+        inset 3px 3px 7px var(--shadow-dark),
+        inset -2px -2px 6px var(--shadow-light);
+      margin-bottom: 18px;
+    }
+
+    .gpg-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    .gpg-table th, .gpg-table td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border-subtle);
+      text-align: left;
+      vertical-align: middle;
+    }
+    .gpg-table th {
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      background: color-mix(in srgb, var(--surface-alt) 45%, transparent);
+    }
+    .gpg-table tr:last-child td { border-bottom: none; }
+
+    .gpg-badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 700;
+      background: color-mix(in srgb, var(--accent) 20%, transparent);
+      color: var(--accent);
+      border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+    }
+
+    .gpg-mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .gpg-actions-cell { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .gpg-link-btn { text-decoration: none; padding: 6px 10px; font-size: 12px; display: inline-block; }
+
+    .gpg-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(8, 10, 14, 0.72);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 200;
+    }
+    .gpg-overlay.open { display: flex; }
+
+    .gpg-lock-screen {
+      position: fixed;
+      inset: 0;
+      background: var(--bg);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      z-index: 300;
+    }
+    .gpg-lock-screen.active { display: flex; }
+
+    .gpg-modal-card {
+      width: min(100%, 380px);
+      background: var(--surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: calc(var(--radius) * 1.45);
+      padding: 22px 20px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow:
+        calc(var(--shadow-depth) * -1) calc(var(--shadow-depth) * -1) var(--shadow-blur) var(--shadow-light),
+        var(--shadow-depth) var(--shadow-depth) var(--shadow-blur) var(--shadow-dark);
+    }
+    .gpg-modal-card h2 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: 0.7px;
+      text-transform: uppercase;
+    }
+    .gpg-modal-desc { margin: 0; font-size: 12px; line-height: 1.45; color: var(--text-muted); }
+    .gpg-err-text { color: var(--danger); font-size: 12px; font-weight: 600; min-height: 16px; }
+    .gpg-modal-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+    @media (max-width: 560px) {
+      body { padding: 8px 6px 18px; }
+      .gpg-body { padding: 14px 12px; }
+      .gpg-head { padding: 12px 12px 10px; }
+      .gpg-tab-btn { font-size: 11px; padding: 11px 4px; }
+      .gpg-dec-btns { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+  <main class="gpg-shell" id="gpg-vault-widget">
+    <header class="gpg-head">
+      <h1 class="gpg-title">GnuPG Хранилище</h1>
+      <div class="gpg-head-actions">
+        <button type="button" class="gpg-icon-btn" id="gpg-btn-server" title="Адрес сервера API">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="3" width="20" height="7" rx="2"></rect>
+            <rect x="2" y="14" width="20" height="7" rx="2"></rect>
+            <line x1="6" y1="6.5" x2="6.01" y2="6.5"></line>
+            <line x1="6" y1="17.5" x2="6.01" y2="17.5"></line>
+          </svg>
+        </button>
+        <button type="button" class="gpg-icon-btn" id="gpg-btn-lock" title="Пароль на блок">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#eab308" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="11" width="18" height="11" rx="2"></rect>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          </svg>
+          <span class="gpg-lock-dot" id="gpg-lock-dot" style="display:none;"></span>
+        </button>
+      </div>
+    </header>
+
+    <nav class="gpg-tabs">
+      <button type="button" class="gpg-tab-btn active" data-tab="encrypt">Зашифровать</button>
+      <button type="button" class="gpg-tab-btn" data-tab="decrypt">Расшифровать</button>
+      <button type="button" class="gpg-tab-btn" data-tab="vault">Файлы и ключи</button>
+    </nav>
+
+    <div class="gpg-body">
+      <!-- ШИФРОВАНИЕ -->
+      <form id="gpg-encrypt-form" class="gpg-panel active">
+        <div class="gpg-grid">
+          <div class="gpg-field">
+            <label>Файл для шифрования</label>
+            <input type="file" name="file" class="gpg-inset" required />
+          </div>
+
+          <div class="gpg-field">
+            <label>Режим шифрования</label>
+            <select name="mode" id="gpg-enc-mode" class="gpg-inset">
+              <option value="asymmetric">С открытым ключом (Асимметричное)</option>
+              <option value="symmetric">Симметричный шифр (По паролю)</option>
+            </select>
+          </div>
+
+          <div class="gpg-field">
+            <label>Ключ для файла</label>
+            <select name="key_scope" id="gpg-key-scope" class="gpg-inset">
+              <option value="shared">Один общий ключ для всех файлов</option>
+              <option value="per_file">Отдельный новый ключ для файла</option>
+              <option value="existing">Выбрать существующий ключ</option>
+            </select>
+          </div>
+
+          <div class="gpg-field" id="gpg-existing-key-wrap" style="display:none;">
+            <label>Существующий ключ</label>
+            <select name="existing_fingerprint" id="gpg-existing-fpr" class="gpg-inset"></select>
+          </div>
+
+          <div class="gpg-field" id="gpg-pubkey-wrap">
+            <label>Алгоритм открытого ключа</label>
+            <select name="pubkey_algo" class="gpg-inset">
+              <option value="RSA">RSA (3072 бит)</option>
+              <option value="EDDSA">EDDSA (Ed25519 + ECDH Cv25519)</option>
+              <option value="ECDSA">ECDSA (NIST P-256 + ECDH)</option>
+              <option value="ECDH">ECDH (NIST P-384 + ECDSA)</option>
+              <option value="DSA">DSA + ELG (2048 бит)</option>
+              <option value="ELG">ELG / ElGamal + DSA (2048 бит)</option>
+            </select>
+          </div>
+
+          <div class="gpg-field">
+            <label>Симметричный шифр (данные / сессия)</label>
+            <select name="cipher_algo" class="gpg-inset">
+              <option value="AES256" selected>AES256</option>
+              <option value="AES192">AES192</option>
+              <option value="AES">AES (128)</option>
+              <option value="TWOFISH">TWOFISH</option>
+              <option value="CAMELLIA256">CAMELLIA256</option>
+              <option value="CAMELLIA192">CAMELLIA192</option>
+              <option value="CAMELLIA128">CAMELLIA128</option>
+              <option value="BLOWFISH">BLOWFISH</option>
+              <option value="CAST5">CAST5</option>
+              <option value="3DES">3DES</option>
+              <option value="IDEA">IDEA</option>
+            </select>
+          </div>
+
+          <div class="gpg-field" id="gpg-label-wrap">
+            <label>Метка ключа (опционально)</label>
+            <input type="text" name="key_label" class="gpg-inset" placeholder="Например: Личный / Архив" />
+          </div>
+
+          <div class="gpg-field" id="gpg-enc-pass-wrap">
+            <label id="gpg-enc-pass-label">Пароль защиты ключа (опционально)</label>
+            <div class="gpg-row-inline">
+              <input type="password" name="passphrase" id="gpg-enc-pass" class="gpg-inset" autocomplete="new-password" placeholder="Пароль / фраза" />
+              <button type="button" class="gpg-btn-neu" id="gpg-gen-pass">Ключ</button>
+            </div>
+          </div>
+        </div>
+
+        <label class="gpg-check-row">
+          <input type="checkbox" name="armor" value="1" class="gpg-check" />
+          <span>Текстовый формат ASCII Armor (.asc) вместо бинарного (.gpg)</span>
+        </label>
+
+        <button type="submit" class="gpg-btn-primary">Зашифровать файл</button>
+      </form>
+
+      <!-- РАСШИФРОВКА -->
+      <form id="gpg-decrypt-form" class="gpg-panel" method="POST" enctype="multipart/form-data" target="_blank">
+        <input type="hidden" name="action" value="decrypt" />
+        <div class="gpg-grid">
+          <div class="gpg-field">
+            <label>Загрузить файл (.gpg / .asc)</label>
+            <input type="file" name="file" id="gpg-dec-file" class="gpg-inset" />
+          </div>
+
+          <div class="gpg-field">
+            <label>Или выбрать из хранилища</label>
+            <select name="vault_file_id" id="gpg-dec-vault-select" class="gpg-inset">
+              <option value="">— Использовать загруженный файл —</option>
+            </select>
+          </div>
+
+          <div class="gpg-field">
+            <label>Пароль от ключа или симметричного шифра</label>
+            <input type="password" name="passphrase" class="gpg-inset" autocomplete="current-password" placeholder="Пусто, если ключ без пароля" />
+          </div>
+        </div>
+
+        <div class="gpg-dec-btns">
+          <button type="submit" class="gpg-btn-primary">Расшифровать и скачать</button>
+          <button type="button" id="gpg-dec-external-btn" class="gpg-btn-neu">↗ Скачать через внешний браузер</button>
+        </div>
+      </form>
+
+      <!-- ХРАНИЛИЩЕ И КЛЮЧИ -->
+      <div id="gpg-vault-panel" class="gpg-panel">
+        <h2 class="gpg-section-title">Зашифрованные файлы</h2>
+        <div class="gpg-table-wrap">
+          <table class="gpg-table" id="gpg-files-table">
+            <thead>
+              <tr>
+                <th>Файл</th>
+                <th>Метод</th>
+                <th>Ключ</th>
+                <th>Дата</th>
+                <th>Действия</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+
+        <h2 class="gpg-section-title">Ключи GnuPG</h2>
+        <div class="gpg-table-wrap" style="margin-bottom:0;">
+          <table class="gpg-table" id="gpg-keys-table">
+            <thead>
+              <tr>
+                <th>Метка</th>
+                <th>Тип</th>
+                <th>Алгоритм</th>
+                <th>Fingerprint</th>
+                <th>Экспорт</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="gpg-status" class="gpg-status"></div>
+    </div>
+  </main>
+
+  <!-- Настройка URL API -->
+  <div class="gpg-overlay" id="gpg-server-modal">
+    <div class="gpg-modal-card">
+      <h2>Адрес PHP-обработчика</h2>
+      <p class="gpg-modal-desc">По умолчанию: https://blik.lol/gpg_api.php (очистите для сброса)</p>
+      <input type="url" id="gpg-api-url-inp" class="gpg-inset" placeholder="https://blik.lol/gpg_api.php" data-no-autosave="1" />
+      <div class="gpg-modal-btns">
+        <button type="button" class="gpg-btn-ok" id="gpg-save-api-url">Сохранить</button>
+        <button type="button" class="gpg-btn-neu" id="gpg-cancel-api-url">Отмена</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Настройка пароля на блок -->
+  <div class="gpg-overlay" id="gpg-pwd-modal">
+    <div class="gpg-modal-card">
+      <h2>Пароль для блока GnuPG</h2>
+      <p class="gpg-modal-desc">Задайте пароль для входа в этот блок (пусто — отмена):</p>
+      <input type="password" id="gpg-pwd-1" class="gpg-inset" placeholder="Новый пароль" autocomplete="new-password" />
+      <input type="password" id="gpg-pwd-2" class="gpg-inset" placeholder="Повторите пароль" autocomplete="new-password" />
+      <div class="gpg-err-text" id="gpg-pwd-err"></div>
+      <div class="gpg-modal-btns">
+        <button type="button" class="gpg-btn-ok" id="gpg-pwd-save">OK</button>
+        <button type="button" class="gpg-btn-neu" id="gpg-pwd-cancel">Отмена</button>
+      </div>
+      <div id="gpg-pwd-extra" style="display:none; gap:8px; justify-content:center; flex-wrap:wrap;">
+        <button type="button" class="gpg-btn-neu" id="gpg-lock-now" style="font-size:12px; padding:8px 12px;">🔒 Заблокировать</button>
+        <button type="button" class="gpg-btn-neu gpg-btn-danger" id="gpg-pwd-remove" style="padding:8px 12px;">Удалить пароль</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Экран блокировки блока -->
+  <div class="gpg-lock-screen" id="gpg-lock-screen">
+    <div class="gpg-modal-card">
+      <h2>Блок защищён</h2>
+      <p class="gpg-modal-desc">Введите пароль для доступа к GnuPG:</p>
+      <input type="password" id="gpg-unlock-inp" class="gpg-inset" placeholder="Пароль" autocomplete="current-password" />
+      <div class="gpg-err-text" id="gpg-unlock-err"></div>
+      <button type="button" class="gpg-btn-ok" id="gpg-unlock-btn">Войти</button>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const DEFAULT_API = 'https://blik.lol/gpg_api.php';
+      const LOCK_KEY = 'gpg_vault_block_pwd_hash';
+      const API_KEY  = 'gpg_vault_api_url';
+
+      function resolveApiUrl() {
+        const custom = (localStorage.getItem(API_KEY) || '').trim();
+        return custom || DEFAULT_API;
+      }
+
+      let API = resolveApiUrl();
+
+      function triggerLocalBlobDownload(blob, fileName) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+      }
+
+      async function downloadViaFetch(url, fallbackName) {
+        showStatus('Подготовка файла к скачиванию...');
+        try {
+          const res = await fetch(url);
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const ct = res.headers.get('content-type') || '';
+          if (ct.includes('application/json')) {
+            const err = await res.json();
+            throw new Error(err.error || 'Ошибка сервера');
+          }
+          const cd = res.headers.get('content-disposition') || '';
+          let fileName = fallbackName || 'file.gpg';
+          const utf8Match = cd.match(/filename\*=UTF-8''([^;]+)/i);
+          if (utf8Match) {
+            fileName = decodeURIComponent(utf8Match[1]);
+          }
+          const blob = await res.blob();
+          triggerLocalBlobDownload(blob, fileName);
+          showStatus(
+            `Файл <b>${esc(fileName)}</b> передан на скачивание.<br>` +
+            `<div class="gpg-dl-actions"><a class="gpg-btn-neu gpg-link-btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer">↗ Если не скачалось — открыть в браузере</a></div>`
+          );
+        } catch (err) {
+          showStatus(
+            `Не удалось скачать автоматически (${esc(err.message)}).<br>` +
+            `<div class="gpg-dl-actions"><a class="gpg-btn-neu gpg-link-btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer">↗ Скачать через внешний браузер</a></div>`,
+            true
+          );
+        }
+      }
+
+      function hashStr(str) {
+        let h1 = 0xdeadbeef ^ str.length;
+        let h2 = 0x41c6ce57 ^ str.length;
+        for (let i = 0; i < str.length; i++) {
+          const ch = str.charCodeAt(i);
+          h1 = Math.imul(h1 ^ ch, 2654435761);
+          h2 = Math.imul(h2 ^ ch, 1597334677);
+        }
+        h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+        h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+        return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+      }
+
+      const root = document.getElementById('gpg-vault-widget');
+      const statusBox = document.getElementById('gpg-status');
+
+      const showStatus = (html, isErr = false) => {
+        statusBox.className = 'gpg-status ' + (isErr ? 'err' : 'ok');
+        statusBox.innerHTML = html;
+      };
+
+      const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({
+        '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+      }[c]));
+
+      // Клик по JS-кнопкам скачивания через fetch/blob
+      document.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-blob-dl]');
+        if (!btn) return;
+        downloadViaFetch(btn.getAttribute('data-blob-dl'), btn.getAttribute('data-dl-name') || 'file.gpg');
+      });
+
+      // === ЗАЩИТА БЛОКА ПАРОЛЕМ ===
+      const lockDot = document.getElementById('gpg-lock-dot');
+      const lockScreen = document.getElementById('gpg-lock-screen');
+      const pwdModal = document.getElementById('gpg-pwd-modal');
+
+      function updateLockIndicator() {
+        lockDot.style.display = localStorage.getItem(LOCK_KEY) ? 'block' : 'none';
+      }
+
+      function showBlockLock() {
+        document.getElementById('gpg-unlock-inp').value = '';
+        document.getElementById('gpg-unlock-err').textContent = '';
+        lockScreen.classList.add('active');
+        setTimeout(() => document.getElementById('gpg-unlock-inp').focus(), 50);
+      }
+
+      function tryUnlockBlock() {
+        const pwd = document.getElementById('gpg-unlock-inp').value;
+        if (hashStr(pwd) === localStorage.getItem(LOCK_KEY)) {
+          lockScreen.classList.remove('active');
+          document.getElementById('gpg-unlock-err').textContent = '';
+          refreshLists();
+        } else {
+          document.getElementById('gpg-unlock-err').textContent = 'Неверный пароль';
+          document.getElementById('gpg-unlock-inp').select();
+        }
+      }
+
+      document.getElementById('gpg-unlock-btn').addEventListener('click', tryUnlockBlock);
+      document.getElementById('gpg-unlock-inp').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') tryUnlockBlock();
+      });
+
+      document.getElementById('gpg-btn-lock').addEventListener('click', () => {
+        document.getElementById('gpg-pwd-1').value = '';
+        document.getElementById('gpg-pwd-2').value = '';
+        document.getElementById('gpg-pwd-err').textContent = '';
+        document.getElementById('gpg-pwd-extra').style.display = localStorage.getItem(LOCK_KEY) ? 'flex' : 'none';
+        pwdModal.classList.add('open');
+        setTimeout(() => document.getElementById('gpg-pwd-1').focus(), 50);
+      });
+
+      document.getElementById('gpg-pwd-cancel').addEventListener('click', () => pwdModal.classList.remove('open'));
+      document.getElementById('gpg-pwd-save').addEventListener('click', () => {
+        const p1 = document.getElementById('gpg-pwd-1').value;
+        const p2 = document.getElementById('gpg-pwd-2').value;
+        if (!p1 && !p2) { pwdModal.classList.remove('open'); return; }
+        if (p1 !== p2) {
+          document.getElementById('gpg-pwd-err').textContent = 'Пароли не совпадают!';
+          return;
+        }
+        localStorage.setItem(LOCK_KEY, hashStr(p1));
+        updateLockIndicator();
+        pwdModal.classList.remove('open');
+        showStatus('Пароль для блока установлен.');
+      });
+
+      document.getElementById('gpg-pwd-remove').addEventListener('click', () => {
+        localStorage.removeItem(LOCK_KEY);
+        updateLockIndicator();
+        pwdModal.classList.remove('open');
+        showStatus('Пароль блока удалён.');
+      });
+
+      document.getElementById('gpg-lock-now').addEventListener('click', () => {
+        pwdModal.classList.remove('open');
+        showBlockLock();
+      });
+
+      // === НАСТРОЙКА АДРЕСА API ===
+      const srvModal = document.getElementById('gpg-server-modal');
+      document.getElementById('gpg-btn-server').addEventListener('click', () => {
+        document.getElementById('gpg-api-url-inp').value = localStorage.getItem(API_KEY) || '';
+        srvModal.classList.add('open');
+      });
+      document.getElementById('gpg-cancel-api-url').addEventListener('click', () => srvModal.classList.remove('open'));
+      document.getElementById('gpg-save-api-url').addEventListener('click', () => {
+        const v = document.getElementById('gpg-api-url-inp').value.trim();
+        if (v) localStorage.setItem(API_KEY, v);
+        else localStorage.removeItem(API_KEY);
+        API = resolveApiUrl();
+        srvModal.classList.remove('open');
+        showStatus('Адрес API: ' + esc(API));
+        refreshLists();
+      });
+
+      // === ВКЛАДКИ ===
+      root.querySelectorAll('.gpg-tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          root.querySelectorAll('.gpg-tab-btn').forEach(b => b.classList.remove('active'));
+          root.querySelectorAll('.gpg-panel').forEach(p => p.classList.remove('active'));
+          btn.classList.add('active');
+          const map = {
+            encrypt: 'gpg-encrypt-form',
+            decrypt: 'gpg-decrypt-form',
+            vault: 'gpg-vault-panel'
+          };
+          document.getElementById(map[btn.dataset.tab]).classList.add('active');
+          if (btn.dataset.tab === 'vault' || btn.dataset.tab === 'decrypt') refreshLists();
+        });
+      });
+
+      const modeSel = document.getElementById('gpg-enc-mode');
+      const scopeSel = document.getElementById('gpg-key-scope');
+      const pubWrap = document.getElementById('gpg-pubkey-wrap');
+      const existWrap = document.getElementById('gpg-existing-key-wrap');
+      const labelWrap = document.getElementById('gpg-label-wrap');
+      const passInput = document.getElementById('gpg-enc-pass');
+      const passLabel = document.getElementById('gpg-enc-pass-label');
+
+      const updateFormVisibility = () => {
+        const isSym = modeSel.value === 'symmetric';
+        const scope = scopeSel.value;
+
+        scopeSel.querySelector('option[value="existing"]').disabled = isSym;
+        if (isSym && scope === 'existing') scopeSel.value = 'shared';
+
+        pubWrap.style.display = (!isSym && scope !== 'existing') ? '' : 'none';
+        existWrap.style.display = (!isSym && scope === 'existing') ? '' : 'none';
+        labelWrap.style.display = (!isSym && scope !== 'existing') ? '' : 'none';
+        document.getElementById('gpg-enc-pass-wrap').style.display =
+          (!isSym && scope === 'existing') ? 'none' : '';
+
+        if (isSym) {
+          passLabel.textContent = 'Пароль / ключ шифра (обязательно)';
+          passInput.required = true;
+        } else {
+          passLabel.textContent = 'Пароль защиты ключа (опционально)';
+          passInput.required = false;
+        }
+      };
+
+      modeSel.addEventListener('change', updateFormVisibility);
+      scopeSel.addEventListener('change', updateFormVisibility);
+      updateFormVisibility();
+      document.addEventListener('DOMContentLoaded', () => {
+        updateFormVisibility();
+        setTimeout(updateFormVisibility, 120);
+      });
+      window.addEventListener('load', () => {
+        updateFormVisibility();
+        setTimeout(updateFormVisibility, 120);
+      });
+
+      document.getElementById('gpg-gen-pass').addEventListener('click', () => {
+        const arr = new Uint8Array(24);
+        crypto.getRandomValues(arr);
+        passInput.type = 'text';
+        passInput.value = Array.from(arr, b => b.toString(16).padStart(2, '0')).join('');
+      });
+
+      async function refreshLists() {
+        try {
+          const res = await fetch(API + '?action=list');
+          const data = await res.json();
+          if (!data.ok) return;
+
+          const existSel = document.getElementById('gpg-existing-fpr');
+          existSel.innerHTML = data.keys.length
+            ? data.keys.map(k => `<option value="${esc(k.fingerprint)}">${esc(k.label)} (${esc(k.pubkey_algo)} · ${esc(k.fingerprint.slice(-12))})</option>`).join('')
+            : '<option value="">Нет сохранённых ключей</option>';
+
+          const decSel = document.getElementById('gpg-dec-vault-select');
+          const prevVal = decSel.value;
+          decSel.innerHTML = '<option value="">— Использовать загруженный файл —</option>' +
+            data.files.map(f => `<option value="${f.id}">${esc(f.original_name)} (${esc(f.enc_mode)} / ${esc(f.cipher_algo)})</option>`).join('');
+          if (prevVal) decSel.value = prevVal;
+
+          const fBody = document.querySelector('#gpg-files-table tbody');
+          fBody.innerHTML = data.files.map(f => {
+            const dlUrl = `${API}?action=download&id=${f.id}`;
+            const dlName = f.original_name + (f.armored ? '.asc' : '.gpg');
+            return `
+            <tr>
+              <td>${esc(f.original_name)} <span class="gpg-badge">${f.armored ? '.asc' : '.gpg'}</span></td>
+              <td>${esc(f.enc_mode)}${f.pubkey_algo ? ' · ' + esc(f.pubkey_algo) : ''} / ${esc(f.cipher_algo)}</td>
+              <td class="gpg-mono">${f.key_fingerprint ? esc(f.key_fingerprint.slice(-12)) : 'Пароль'} (${esc(f.key_scope)})</td>
+              <td class="gpg-mono">${esc(f.created_at)}</td>
+              <td>
+                <div class="gpg-actions-cell">
+                  <button type="button" class="gpg-btn-neu gpg-link-btn" data-blob-dl="${esc(dlUrl)}" data-dl-name="${esc(dlName)}">Скачать</button>
+                  <a class="gpg-btn-neu gpg-link-btn" target="_blank" rel="noopener noreferrer" href="${esc(dlUrl)}">↗ Браузер</a>
+                  <button type="button" class="gpg-btn-neu gpg-btn-danger" data-del-id="${f.id}">Удалить</button>
+                </div>
+              </td>
+            </tr>`;
+          }).join('') || '<tr><td colspan="5" style="color:var(--text-muted);">Файлов пока нет</td></tr>';
+
+          const kBody = document.querySelector('#gpg-keys-table tbody');
+          kBody.innerHTML = data.keys.map(k => {
+            const expUrl = `${API}?action=export_pub&fpr=${encodeURIComponent(k.fingerprint)}`;
+            return `
+            <tr>
+              <td>${esc(k.label)}</td>
+              <td><span class="gpg-badge">${esc(k.scope)}</span></td>
+              <td>${esc(k.pubkey_algo)}</td>
+              <td class="gpg-mono">${esc(k.fingerprint)}</td>
+              <td>
+                <div class="gpg-actions-cell">
+                  <button type="button" class="gpg-btn-neu gpg-link-btn" data-blob-dl="${esc(expUrl)}" data-dl-name="pub_${esc(k.fingerprint.slice(-16))}.asc">Скачать (.asc)</button>
+                  <a class="gpg-btn-neu gpg-link-btn" target="_blank" rel="noopener noreferrer" href="${esc(expUrl)}">↗ Браузер</a>
+                </div>
+              </td>
+            </tr>`;
+          }).join('') || '<tr><td colspan="5" style="color:var(--text-muted);">Ключей пока нет</td></tr>';
+        } catch (e) {
+          console.error(e);
+        }
+      }
+
+      document.getElementById('gpg-files-table').addEventListener('click', async (e) => {
+        const id = e.target.getAttribute('data-del-id');
+        if (!id) return;
+        const fd = new FormData();
+        fd.append('action', 'delete_file');
+        fd.append('id', id);
+        await fetch(API, { method: 'POST', body: fd });
+        refreshLists();
+      });
+
+      document.getElementById('gpg-encrypt-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        fd.set('action', 'encrypt');
+        showStatus('Шифрование файла...');
+
+        try {
+          const res = await fetch(API, { method: 'POST', body: fd });
+          const data = await res.json();
+          if (!data.ok) {
+            showStatus('Ошибка: ' + esc(data.error), true);
+            return;
+          }
+          const dlUrl = `${API}?action=download&id=${data.file_id}`;
+          const armored = e.target.querySelector('input[name="armor"]').checked;
+          const dlName = (data.original_name || 'encrypted') + (armored ? '.asc' : '.gpg');
+          const fprInfo = data.fingerprint ? ` | Ключ: <span class="gpg-mono">${esc(data.fingerprint)}</span>` : '';
+          showStatus(
+            `Файл <b>${esc(data.original_name)}</b> зашифрован (${esc(data.cipher_algo)}${data.pubkey_algo ? ' + ' + esc(data.pubkey_algo) : ''})${fprInfo}.<br>` +
+            `<div class="gpg-dl-actions">` +
+              `<button type="button" class="gpg-btn-neu gpg-link-btn" data-blob-dl="${esc(dlUrl)}" data-dl-name="${esc(dlName)}">Скачать файл</button>` +
+              `<a class="gpg-btn-neu gpg-link-btn" href="${esc(dlUrl)}" target="_blank" rel="noopener noreferrer">↗ Открыть в браузере</a>` +
+            `</div>`
+          );
+          refreshLists();
+        } catch (err) {
+          showStatus(`Ошибка запроса к <b>${esc(API)}</b>: ${esc(err.message)}`, true);
+        }
+      });
+
+      document.getElementById('gpg-decrypt-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        fd.set('action', 'decrypt');
+        showStatus('Расшифровка файла...');
+
+        try {
+          const res = await fetch(API, { method: 'POST', body: fd });
+          const ct = res.headers.get('content-type') || '';
+          if (!res.ok || ct.includes('application/json')) {
+            const errData = await res.json();
+            showStatus('Ошибка: ' + esc(errData.error || 'Не удалось расшифровать'), true);
+            return;
+          }
+
+          const blob = await res.blob();
+          const rawName = res.headers.get('X-Decrypted-Filename') || 'decrypted_file';
+          const fileName = decodeURIComponent(rawName);
+          triggerLocalBlobDownload(blob, fileName);
+          showStatus(`Файл <b>${esc(fileName)}</b> расшифрован. Если не сохранился — нажмите «↗ Скачать через внешний браузер».`);
+        } catch (err) {
+          showStatus(`Ошибка запроса к <b>${esc(API)}</b>: ${esc(err.message)}`, true);
+        }
+      });
+
+      document.getElementById('gpg-dec-external-btn').addEventListener('click', () => {
+        const form = document.getElementById('gpg-decrypt-form');
+        form.action = API;
+        form.submit();
+      });
+
+      updateLockIndicator();
+      if (localStorage.getItem(LOCK_KEY)) {
+        showBlockLock();
+      } else {
+        refreshLists();
+      }
+    })();
+  </script>
+</body>
+</html>
