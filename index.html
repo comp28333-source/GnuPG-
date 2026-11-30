@@ -254,8 +254,6 @@
     .gpg-btn-primary:hover { filter: brightness(1.08); }
     .gpg-btn-primary:active { transform: scale(0.985); }
 
-    .gpg-dec-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-
     .gpg-btn-ok {
       width: 100%;
       background: var(--success);
@@ -336,7 +334,7 @@
     }
 
     .gpg-status a { color: var(--accent); font-weight: 700; }
-    .gpg-dl-actions { display: inline-flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .gpg-dl-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 
     .gpg-section-title {
       margin: 0 0 10px;
@@ -393,7 +391,7 @@
     }
 
     .gpg-actions-cell { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-    .gpg-link-btn { text-decoration: none; padding: 6px 10px; font-size: 12px; display: inline-block; }
+    .gpg-link-btn { text-decoration: none; padding: 7px 11px; font-size: 12px; display: inline-block; }
 
     .gpg-overlay {
       position: fixed;
@@ -451,7 +449,6 @@
       .gpg-body { padding: 14px 12px; }
       .gpg-head { padding: 12px 12px 10px; }
       .gpg-tab-btn { font-size: 11px; padding: 11px 4px; }
-      .gpg-dec-btns { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -568,8 +565,7 @@
       </form>
 
       <!-- РАСШИФРОВКА -->
-      <form id="gpg-decrypt-form" class="gpg-panel" method="POST" enctype="multipart/form-data" target="_blank">
-        <input type="hidden" name="action" value="decrypt" />
+      <form id="gpg-decrypt-form" class="gpg-panel">
         <div class="gpg-grid">
           <div class="gpg-field">
             <label>Загрузить файл (.gpg / .asc)</label>
@@ -589,10 +585,7 @@
           </div>
         </div>
 
-        <div class="gpg-dec-btns">
-          <button type="submit" class="gpg-btn-primary">Расшифровать и скачать</button>
-          <button type="button" id="gpg-dec-external-btn" class="gpg-btn-neu">↗ Скачать через внешний браузер</button>
-        </div>
+        <button type="submit" class="gpg-btn-primary">Расшифровать файл</button>
       </form>
 
       <!-- ХРАНИЛИЩЕ И КЛЮЧИ -->
@@ -690,47 +683,21 @@
 
       let API = resolveApiUrl();
 
-      function triggerLocalBlobDownload(blob, fileName) {
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = fileName;
-        a.style.display = 'none';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 10000);
-      }
-
-      async function downloadViaFetch(url, fallbackName) {
-        showStatus('Подготовка файла к скачиванию...');
+      // Запуск прямого скачивания без target="_blank" через родительское окно
+      function directDownload(url, fileName) {
         try {
-          const res = await fetch(url);
-          if (!res.ok) throw new Error('HTTP ' + res.status);
-          const ct = res.headers.get('content-type') || '';
-          if (ct.includes('application/json')) {
-            const err = await res.json();
-            throw new Error(err.error || 'Ошибка сервера');
+          if (window.parent && window.parent !== window && window.parent.document) {
+            const a = window.parent.document.createElement('a');
+            a.href = url;
+            if (fileName) a.download = fileName;
+            a.style.display = 'none';
+            window.parent.document.body.appendChild(a);
+            a.click();
+            a.remove();
+            return;
           }
-          const cd = res.headers.get('content-disposition') || '';
-          let fileName = fallbackName || 'file.gpg';
-          const utf8Match = cd.match(/filename\*=UTF-8''([^;]+)/i);
-          if (utf8Match) {
-            fileName = decodeURIComponent(utf8Match[1]);
-          }
-          const blob = await res.blob();
-          triggerLocalBlobDownload(blob, fileName);
-          showStatus(
-            `Файл <b>${esc(fileName)}</b> передан на скачивание.<br>` +
-            `<div class="gpg-dl-actions"><a class="gpg-btn-neu gpg-link-btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer">↗ Если не скачалось — открыть в браузере</a></div>`
-          );
-        } catch (err) {
-          showStatus(
-            `Не удалось скачать автоматически (${esc(err.message)}).<br>` +
-            `<div class="gpg-dl-actions"><a class="gpg-btn-neu gpg-link-btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer">↗ Скачать через внешний браузер</a></div>`,
-            true
-          );
-        }
+        } catch (e) {}
+        window.location.href = url;
       }
 
       function hashStr(str) {
@@ -758,11 +725,31 @@
         '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
       }[c]));
 
-      // Клик по JS-кнопкам скачивания через fetch/blob
-      document.addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-blob-dl]');
-        if (!btn) return;
-        downloadViaFetch(btn.getAttribute('data-blob-dl'), btn.getAttribute('data-dl-name') || 'file.gpg');
+      function renderDlButtons(url, fileName, btnLabel) {
+        return `<div class="gpg-dl-actions">` +
+          `<button type="button" class="gpg-btn-neu gpg-link-btn" data-direct-dl="${esc(url)}" data-dl-name="${esc(fileName)}">${esc(btnLabel)}</button>` +
+          `<a class="gpg-btn-neu gpg-link-btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer">↗ Новая вкладка</a>` +
+          `<button type="button" class="gpg-btn-neu gpg-link-btn" data-copy-url="${esc(url)}">📋 Копировать ссылку</button>` +
+        `</div>`;
+      }
+
+      document.addEventListener('click', async (e) => {
+        const dlBtn = e.target.closest('[data-direct-dl]');
+        if (dlBtn) {
+          directDownload(dlBtn.getAttribute('data-direct-dl'), dlBtn.getAttribute('data-dl-name'));
+          return;
+        }
+        const cpBtn = e.target.closest('[data-copy-url]');
+        if (cpBtn) {
+          const url = cpBtn.getAttribute('data-copy-url');
+          try {
+            await navigator.clipboard.writeText(url);
+            cpBtn.textContent = '✓ Скопировано';
+            setTimeout(() => { cpBtn.textContent = '📋 Копировать ссылку'; }, 2000);
+          } catch (err) {
+            prompt('Скопируйте ссылку для браузера:', url);
+          }
+        }
       });
 
       // === ЗАЩИТА БЛОКА ПАРОЛЕМ ===
@@ -945,8 +932,7 @@
               <td class="gpg-mono">${esc(f.created_at)}</td>
               <td>
                 <div class="gpg-actions-cell">
-                  <button type="button" class="gpg-btn-neu gpg-link-btn" data-blob-dl="${esc(dlUrl)}" data-dl-name="${esc(dlName)}">Скачать</button>
-                  <a class="gpg-btn-neu gpg-link-btn" target="_blank" rel="noopener noreferrer" href="${esc(dlUrl)}">↗ Браузер</a>
+                  <button type="button" class="gpg-btn-neu gpg-link-btn" data-direct-dl="${esc(dlUrl)}" data-dl-name="${esc(dlName)}">⬇ Скачать</button>
                   <button type="button" class="gpg-btn-neu gpg-btn-danger" data-del-id="${f.id}">Удалить</button>
                 </div>
               </td>
@@ -962,12 +948,7 @@
               <td><span class="gpg-badge">${esc(k.scope)}</span></td>
               <td>${esc(k.pubkey_algo)}</td>
               <td class="gpg-mono">${esc(k.fingerprint)}</td>
-              <td>
-                <div class="gpg-actions-cell">
-                  <button type="button" class="gpg-btn-neu gpg-link-btn" data-blob-dl="${esc(expUrl)}" data-dl-name="pub_${esc(k.fingerprint.slice(-16))}.asc">Скачать (.asc)</button>
-                  <a class="gpg-btn-neu gpg-link-btn" target="_blank" rel="noopener noreferrer" href="${esc(expUrl)}">↗ Браузер</a>
-                </div>
-              </td>
+              <td><button type="button" class="gpg-btn-neu gpg-link-btn" data-direct-dl="${esc(expUrl)}" data-dl-name="pub_${esc(k.fingerprint.slice(-16))}.asc">⬇ Публичный (.asc)</button></td>
             </tr>`;
           }).join('') || '<tr><td colspan="5" style="color:var(--text-muted);">Ключей пока нет</td></tr>';
         } catch (e) {
@@ -1003,11 +984,8 @@
           const dlName = (data.original_name || 'encrypted') + (armored ? '.asc' : '.gpg');
           const fprInfo = data.fingerprint ? ` | Ключ: <span class="gpg-mono">${esc(data.fingerprint)}</span>` : '';
           showStatus(
-            `Файл <b>${esc(data.original_name)}</b> зашифрован (${esc(data.cipher_algo)}${data.pubkey_algo ? ' + ' + esc(data.pubkey_algo) : ''})${fprInfo}.<br>` +
-            `<div class="gpg-dl-actions">` +
-              `<button type="button" class="gpg-btn-neu gpg-link-btn" data-blob-dl="${esc(dlUrl)}" data-dl-name="${esc(dlName)}">Скачать файл</button>` +
-              `<a class="gpg-btn-neu gpg-link-btn" href="${esc(dlUrl)}" target="_blank" rel="noopener noreferrer">↗ Открыть в браузере</a>` +
-            `</div>`
+            `Файл <b>${esc(data.original_name)}</b> зашифрован (${esc(data.cipher_algo)}${data.pubkey_algo ? ' + ' + esc(data.pubkey_algo) : ''})${fprInfo}.` +
+            renderDlButtons(dlUrl, dlName, '⬇ Скачать сейчас')
           );
           refreshLists();
         } catch (err) {
@@ -1019,31 +997,24 @@
         e.preventDefault();
         const fd = new FormData(e.target);
         fd.set('action', 'decrypt');
+        fd.set('as_link', '1');
         showStatus('Расшифровка файла...');
 
         try {
           const res = await fetch(API, { method: 'POST', body: fd });
-          const ct = res.headers.get('content-type') || '';
-          if (!res.ok || ct.includes('application/json')) {
-            const errData = await res.json();
-            showStatus('Ошибка: ' + esc(errData.error || 'Не удалось расшифровать'), true);
+          const data = await res.json();
+          if (!data.ok) {
+            showStatus('Ошибка: ' + esc(data.error || 'Не удалось расшифровать'), true);
             return;
           }
-
-          const blob = await res.blob();
-          const rawName = res.headers.get('X-Decrypted-Filename') || 'decrypted_file';
-          const fileName = decodeURIComponent(rawName);
-          triggerLocalBlobDownload(blob, fileName);
-          showStatus(`Файл <b>${esc(fileName)}</b> расшифрован. Если не сохранился — нажмите «↗ Скачать через внешний браузер».`);
+          const dlUrl = `${API}?action=download_dec&token=${encodeURIComponent(data.token)}`;
+          showStatus(
+            `Файл <b>${esc(data.filename)}</b> расшифрован (ссылка действует 3 минуты):` +
+            renderDlButtons(dlUrl, data.filename, '⬇ Скачать сейчас')
+          );
         } catch (err) {
           showStatus(`Ошибка запроса к <b>${esc(API)}</b>: ${esc(err.message)}`, true);
         }
-      });
-
-      document.getElementById('gpg-dec-external-btn').addEventListener('click', () => {
-        const form = document.getElementById('gpg-decrypt-form');
-        form.action = API;
-        form.submit();
       });
 
       updateLockIndicator();
